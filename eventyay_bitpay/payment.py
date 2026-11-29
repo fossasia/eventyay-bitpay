@@ -1,23 +1,27 @@
-from typing import Union
-
 import hashlib
 import json
 import logging
-import requests
+import re
 from collections import OrderedDict
+from collections.abc import Container
+from json import JSONDecodeError
+from typing import Union
+
+import requests
 from django import forms
 from django.core import signing
+from django.db import transaction
 from django.http import HttpRequest
 from django.template.loader import get_template
 from django.urls import reverse
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _  # NoQA
-from i18nfield.forms import I18nFormField, I18nTextInput
-from i18nfield.strings import LazyI18nString
-from json import JSONDecodeError
+from django_scopes import scope
 from eventyay.base.models import OrderPayment, OrderRefund
 from eventyay.base.payment import BasePaymentProvider, PaymentException
 from eventyay.multidomain.urlreverse import build_absolute_uri
+from i18nfield.forms import I18nFormField, I18nTextInput
+from i18nfield.strings import LazyI18nString
 from requests import RequestException
 
 from .models import ReferencedBitPayObject
@@ -37,6 +41,7 @@ SHREDDED_KEPT_KEYS = frozenset(
         "paymentTotals",
         "transactionCurrency",
         "amountPaid",
+        "amount",
     }
 )
 
@@ -333,23 +338,58 @@ class BitPay(BasePaymentProvider):
             refund.done()
 
     def shred_payment_info(self, obj: Union[OrderPayment, OrderRefund]):
-        d = obj.info_data
-        for k, v in list(d.items()):
-            if k not in SHREDDED_KEPT_KEYS:
-                d[k] = "█"
-        obj.info_data = d
-        obj.save()
+        with scope(organizer=self.event.organizer, event=self.event), transaction.atomic():
+            obj.refresh_from_db(
+                fields=["info"],
+                from_queryset=type(obj).objects.select_for_update(of=("self",)),
+            )
+            try:
+                payment_info = obj.info_data
+            except JSONDecodeError:
+                payment_info = None
+            obj.info_data = redact_bitpay_fields(payment_info, SHREDDED_KEPT_KEYS)
+            obj.save(update_fields=["info"])
 
-        for le in (
-            obj.order.all_logentries()
-            .filter(action_type="eventyay_bitpay.event")
-            .exclude(data="")
-        ):
-            d = le.parsed_data
-            if isinstance(d.get("data"), dict):
-                for k, v in list(d["data"].items()):
-                    if k not in SHREDDED_KEPT_KEYS:
-                        d["data"][k] = "█"
-                le.data = json.dumps(d)
-                le.shredded = True
-                le.save(update_fields=["data", "shredded"])
+            for entry in (
+                obj.order.all_logentries()
+                .filter(action_type="eventyay_bitpay.event")
+                .exclude(data="")
+            ):
+                try:
+                    payload = json.loads(entry.data)
+                except JSONDecodeError:
+                    payload = None
+                entry.data = json.dumps(redact_bitpay_webhook(payload))
+                entry.shredded = True
+                entry.save(update_fields=["data", "shredded"])
+
+
+def redact_bitpay_fields(data: object, kept_keys: Container[str]) -> dict:
+    if not isinstance(data, dict):
+        return {}
+
+    redacted = dict.fromkeys(data, "█")
+    for key in kept_keys:
+        value = data.get(key)
+        if isinstance(value, (str, int, float)):
+            redacted[key] = value
+        elif key in {"paymentSubtotals", "paymentTotals"} and isinstance(value, dict):
+            redacted[key] = {
+                currency: total
+                for currency, total in value.items()
+                if re.fullmatch(r"[A-Z0-9]{2,10}(?:_[A-Za-z0-9]{1,10})?", currency)
+                and type(total) in (int, float)
+            }
+    return redacted
+
+
+def redact_bitpay_webhook(payload: object) -> dict:
+    if not isinstance(payload, dict) or "data" not in payload:
+        return redact_bitpay_fields(payload, SHREDDED_KEPT_KEYS)
+
+    # Extended notifications wrap the invoice data and event metadata.
+    redacted = dict.fromkeys(payload, "█")
+    redacted["data"] = redact_bitpay_fields(payload["data"], SHREDDED_KEPT_KEYS)
+    if "event" in payload:
+        redacted["event"] = redact_bitpay_fields(payload["event"], {"code", "name"})
+    return redacted
