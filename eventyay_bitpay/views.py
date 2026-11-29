@@ -1,9 +1,10 @@
 import hashlib
 import json
 import logging
-import requests
 import urllib.parse
 from decimal import Decimal
+
+import requests
 from django.conf import settings
 from django.contrib import messages
 from django.core import signing
@@ -18,13 +19,14 @@ from django.views import View
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from django_scopes import scope
 from eventyay.base.models import Order, OrderPayment, Quota
 from eventyay.base.services.locking import LockTimeoutException
 from eventyay.control.permissions import event_permission_required
 from eventyay.multidomain.urlreverse import build_absolute_uri, eventreverse
 
 from .models import ReferencedBitPayObject
-from .payment import BitPay
+from .payment import BitPay, redact_bitpay_webhook
 
 logger = logging.getLogger(__name__)
 
@@ -67,16 +69,17 @@ def webhook(request, *args, **kwargs):
         objid = event_json["id"]
     else:
         objid = event_json["data"]["id"]
-    try:
-        rso = ReferencedBitPayObject.objects.select_related(
-            "order", "order__event"
-        ).get(reference=objid)
+    with scope(organizer=request.event.organizer, event=request.event):
+        try:
+            rso = ReferencedBitPayObject.objects.select_related(
+                "order", "order__event"
+            ).get(reference=objid)
+        except ReferencedBitPayObject.DoesNotExist:
+            return HttpResponse("Unable to detect event", status=200)
         if rso.order.event != request.event:
             return HttpResponse("Unable to detect event", status=200)
-        rso.order.log_action("eventyay_bitpay.event", data=event_json)
+        rso.order.log_action("eventyay_bitpay.event", data=redact_bitpay_webhook(event_json))
         return process_invoice(rso.order, rso.payment, objid)
-    except ReferencedBitPayObject.DoesNotExist:
-        return HttpResponse("Unable to detect event", status=200)
 
 
 def process_invoice(order, payment, invoice_id):
