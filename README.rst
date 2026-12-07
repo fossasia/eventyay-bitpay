@@ -244,6 +244,20 @@ Run tests, if tests are available in the checkout:
 
    pytest
 
+Run Python linting and formatting checks with Ruff:
+
+.. code-block:: bash
+
+   ruff check .
+   ruff format --check .
+
+Automatically apply safe lint fixes or format files:
+
+.. code-block:: bash
+
+   ruff check . --fix
+   ruff format .
+
 Package structure
 -----------------
 

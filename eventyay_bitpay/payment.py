@@ -338,7 +338,10 @@ class BitPay(BasePaymentProvider):
             refund.done()
 
     def shred_payment_info(self, obj: Union[OrderPayment, OrderRefund]):
-        with scope(organizer=self.event.organizer, event=self.event), transaction.atomic():
+        with (
+            scope(organizer=self.event.organizer, event=self.event),
+            transaction.atomic(),
+        ):
             obj.refresh_from_db(
                 fields=["info"],
                 from_queryset=type(obj).objects.select_for_update(of=("self",)),

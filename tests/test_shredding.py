@@ -23,7 +23,9 @@ from eventyay_bitpay.payment import BitPay
 
 @pytest.fixture
 def stub_transaction(monkeypatch):
-    monkeypatch.setattr("eventyay_bitpay.payment.transaction", SimpleNamespace(atomic=nullcontext))
+    monkeypatch.setattr(
+        "eventyay_bitpay.payment.transaction", SimpleNamespace(atomic=nullcontext)
+    )
 
 
 @pytest.fixture
@@ -133,10 +135,15 @@ def test_shred_malformed_payment_info(info, order):
 
 def test_malformed_log_does_not_stop_the_scrub(order):
     malformed = LogEntry(data="invalid buyer@example.test")
-    following = LogEntry(data='{"buyerEmail": "buyer@example.test", "id": "invoice-123"}')
+    following = LogEntry(
+        data='{"buyerEmail": "buyer@example.test", "id": "invoice-123"}'
+    )
     for entry in (malformed, following):
         entry.save = Mock()
-    order.all_logentries.return_value.filter.return_value.exclude.return_value = [malformed, following]
+    order.all_logentries.return_value.filter.return_value.exclude.return_value = [
+        malformed,
+        following,
+    ]
     payment = OrderPayment(order=order)
     payment.save = Mock()
     payment.refresh_from_db = Mock()
@@ -153,19 +160,30 @@ def test_new_webhook_logs_preserve_only_safe_values(monkeypatch):
     order = Mock(event=event, is_anonymized=True)
     payment = Mock()
     select_related = Mock()
-    select_related.return_value.get.return_value = SimpleNamespace(order=order, payment=payment)
-    monkeypatch.setattr(views.ReferencedBitPayObject.objects, "select_related", select_related)
+    select_related.return_value.get.return_value = SimpleNamespace(
+        order=order, payment=payment
+    )
+    monkeypatch.setattr(
+        views.ReferencedBitPayObject.objects, "select_related", select_related
+    )
     process_invoice = Mock(return_value=HttpResponse())
     monkeypatch.setattr(views, "process_invoice", process_invoice)
     payload = {
         "data": {
             "id": "invoice-123",
             "status": {"email": "buyer@example.test"},
-            "paymentTotals": {"BTC": 1250, "USDC_m": 100, "buyer@example.test": 4, "ETH": ["private"]},
+            "paymentTotals": {
+                "BTC": 1250,
+                "USDC_m": 100,
+                "buyer@example.test": 4,
+                "ETH": ["private"],
+            },
         },
         "event": {"code": 1005, "name": {"email": "buyer@example.test"}},
     }
-    request = RequestFactory().post("/webhook/", payload, content_type="application/json")
+    request = RequestFactory().post(
+        "/webhook/", payload, content_type="application/json"
+    )
     request.event = event
 
     assert views.webhook(request).status_code == 200
@@ -173,7 +191,11 @@ def test_new_webhook_logs_preserve_only_safe_values(monkeypatch):
     order.log_action.assert_called_once_with(
         "eventyay_bitpay.event",
         data={
-            "data": {"id": "invoice-123", "status": "█", "paymentTotals": {"BTC": 1250, "USDC_m": 100}},
+            "data": {
+                "id": "invoice-123",
+                "status": "█",
+                "paymentTotals": {"BTC": 1250, "USDC_m": 100},
+            },
             "event": {"code": 1005, "name": "█"},
         },
     )
@@ -183,7 +205,9 @@ def test_new_webhook_logs_preserve_only_safe_values(monkeypatch):
 @pytest.mark.django_db
 def test_scrub_uses_latest_stored_payment_details():
     organizer = Organizer.objects.create(name="Organizer", slug="organizer")
-    event = Event.objects.create(organizer=organizer, name="Event", slug="event", date_from=now())
+    event = Event.objects.create(
+        organizer=organizer, name="Event", slug="event", date_from=now()
+    )
     with scope(organizer=organizer, event=event):
         order = Order.objects.create(event=event, total=10, expires=now())
         payment = order.payments.create(
@@ -199,4 +223,8 @@ def test_scrub_uses_latest_stored_payment_details():
         BitPay(event=event).shred_payment_info(payment)
 
         payment.refresh_from_db()
-        assert payment.info_data == {"id": "invoice-123", "status": "confirmed", "email": "█"}
+        assert payment.info_data == {
+            "id": "invoice-123",
+            "status": "confirmed",
+            "email": "█",
+        }
