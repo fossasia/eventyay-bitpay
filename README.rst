@@ -244,7 +244,13 @@ Run tests, if tests are available in the checkout:
 
    pytest
 
-Run Python linting and formatting checks with Ruff:
+Install development dependencies (including Ruff):
+
+.. code-block:: bash
+
+   pip install -e ".[dev]"
+
+Run Python linting and formatting checks with Ruff (or install Ruff directly with ``python -m pip install ruff``):
 
 .. code-block:: bash
 

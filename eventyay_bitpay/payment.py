@@ -338,33 +338,31 @@ class BitPay(BasePaymentProvider):
             refund.done()
 
     def shred_payment_info(self, obj: Union[OrderPayment, OrderRefund]):
-        with (
-            scope(organizer=self.event.organizer, event=self.event),
-            transaction.atomic(),
-        ):
-            obj.refresh_from_db(
-                fields=["info"],
-                from_queryset=type(obj).objects.select_for_update(of=("self",)),
-            )
-            try:
-                payment_info = obj.info_data
-            except JSONDecodeError:
-                payment_info = None
-            obj.info_data = redact_bitpay_fields(payment_info, SHREDDED_KEPT_KEYS)
-            obj.save(update_fields=["info"])
-
-            for entry in (
-                obj.order.all_logentries()
-                .filter(action_type="eventyay_bitpay.event")
-                .exclude(data="")
-            ):
+        with scope(organizer=self.event.organizer, event=self.event):
+            with transaction.atomic():
+                obj.refresh_from_db(
+                    fields=["info"],
+                    from_queryset=type(obj).objects.select_for_update(of=("self",)),
+                )
                 try:
-                    payload = json.loads(entry.data)
+                    payment_info = obj.info_data
                 except JSONDecodeError:
-                    payload = None
-                entry.data = json.dumps(redact_bitpay_webhook(payload))
-                entry.shredded = True
-                entry.save(update_fields=["data", "shredded"])
+                    payment_info = None
+                obj.info_data = redact_bitpay_fields(payment_info, SHREDDED_KEPT_KEYS)
+                obj.save(update_fields=["info"])
+
+                for entry in (
+                    obj.order.all_logentries()
+                    .filter(action_type="eventyay_bitpay.event")
+                    .exclude(data="")
+                ):
+                    try:
+                        payload = json.loads(entry.data)
+                    except JSONDecodeError:
+                        payload = None
+                    entry.data = json.dumps(redact_bitpay_webhook(payload))
+                    entry.shredded = True
+                    entry.save(update_fields=["data", "shredded"])
 
 
 def redact_bitpay_fields(data: object, kept_keys: Container[str]) -> dict:

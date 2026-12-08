@@ -17,6 +17,11 @@ dependencies = [
     "btcpay-python",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "ruff",
+]
+
 [project.entry-points."pretix.plugin"]
 eventyay_bitpay = "eventyay_bitpay:PretixPluginMeta"
 

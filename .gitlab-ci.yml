@@ -9,7 +9,7 @@ style:
         - uv pip install --system -e .
         - ruff check .
         - ruff format --check .
-        - check-manifest --ignore .cache .
+        - check-manifest --ignore .cache,.ruff_cache .
 pypi:
     image:
         name: pretix/ci-image
