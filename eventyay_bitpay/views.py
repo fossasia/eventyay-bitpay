@@ -78,7 +78,9 @@ def webhook(request, *args, **kwargs):
             return HttpResponse("Unable to detect event", status=200)
         if rso.order.event != request.event:
             return HttpResponse("Unable to detect event", status=200)
-        rso.order.log_action("eventyay_bitpay.event", data=redact_bitpay_webhook(event_json))
+        rso.order.log_action(
+            "eventyay_bitpay.event", data=redact_bitpay_webhook(event_json)
+        )
         return process_invoice(rso.order, rso.payment, objid)
 
 

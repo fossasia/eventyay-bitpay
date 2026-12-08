@@ -17,6 +17,11 @@ dependencies = [
     "btcpay-python",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "ruff",
+]
+
 [project.entry-points."pretix.plugin"]
 eventyay_bitpay = "eventyay_bitpay:PretixPluginMeta"
 
@@ -41,3 +46,31 @@ version = {attr = "eventyay_bitpay.__version__"}
 [tool.setuptools.packages.find]
 include = ["eventyay_bitpay*"]
 namespaces = false
+
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+exclude = [
+    "*/migrations/*",
+    "migrations",
+    ".ropeproject",
+    "static",
+    "_static",
+    "build",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E402"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 160
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-third-party = ["pretix", "eventyay"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
