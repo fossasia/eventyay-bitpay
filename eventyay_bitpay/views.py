@@ -116,7 +116,7 @@ def process_invoice(order, payment, invoice_id):
                     return HttpResponse("Lock timeout, please try again.", status=503)
                 except Quota.QuotaExceededException:
                     return HttpResponse("Quota exceeded.", status=200)
-        elif src["status"] == ("expired", "invalid"):
+        elif src["status"] in ("expired", "invalid"):
             if payment.state in (
                 OrderPayment.PAYMENT_STATE_CREATED,
                 OrderPayment.PAYMENT_STATE_PENDING,
