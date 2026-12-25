@@ -132,7 +132,7 @@ def process_invoice(order, payment, invoice_id):
                         "info": json.dumps(src),
                     },
                 )
-            elif order.state in OrderPayment.PAYMENT_STATE_CONFIRMED:
+            elif payment.state == OrderPayment.PAYMENT_STATE_CONFIRMED:
                 payment.state = OrderPayment.PAYMENT_STATE_FAILED
                 payment.info = json.dumps(src)
                 payment.save()
